@@ -1,0 +1,13 @@
+Medication list (SYNTHETIC DEMO DOCUMENT)
+Patient: Maria Chen
+Primary care physician: Dr. Priya Natarajan
+
+Current medications:
+- Warfarin 3 mg once daily in the evening
+- Levothyroxine 50 mcg every morning
+
+Allergies: Sulfa drugs (rash)
+
+Diagnoses:
+- Atrial fibrillation
+- Hypothyroidism

@@ -1,0 +1,9 @@
+Insurance card summary (SYNTHETIC DEMO DOCUMENT)
+Insurer: Keystone Senior Advantage (fictional)
+Plan name: Keystone Senior Advantage PPO (fictional)
+Member ID: KSA-00418823
+Group number: 77120
+Copay: $15 primary care visit
+Specialist copay: $40 per visit
+Prior authorization: Required for home health services
+Pharmacy benefit: Tier 1 generics $5 per 30-day supply

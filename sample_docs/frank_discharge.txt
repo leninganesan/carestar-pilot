@@ -1,0 +1,26 @@
+Lakeview Hospital - Discharge Summary (SYNTHETIC DEMO DOCUMENT)
+Patient: Frank Alvarez
+Discharge date: 2026-11-10
+Attending physician: Dr. Helen Brooks
+
+Reason for admission: Fall at home with left hip contusion. No fracture on imaging.
+
+Diagnoses:
+- Atrial fibrillation
+- Fall with left hip contusion
+- Osteoarthritis of the knees
+
+Current medications:
+- Apixaban 5 mg twice daily
+- Acetaminophen 500 mg every 6 hours as needed for pain
+- Atorvastatin 20 mg at bedtime
+
+Allergies: None known
+
+Discharge instructions:
+- Physical therapy twice weekly for 6 weeks for balance and strength
+- Use a walker at all times until cleared by physical therapy
+- Seek emergency care for any fall with a head strike because of blood thinner use
+
+Follow-up:
+- Primary care visit on 2026-11-20 at 9:00 AM with Dr. Lena Kowalski
