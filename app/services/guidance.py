@@ -12,7 +12,7 @@ from app.adapters.embeddings import get_embedder, tokenize
 from app.adapters.llm import GUIDANCE_PROMPT_VERSION, Evidence, GuidanceRequest, get_llm
 from app.config import get_settings
 from app.models import AITrace, Escalation, ExtractedFact, Recipient
-from app.services import safety
+from app.services import records, safety
 from app.services.vectors import search
 
 ABSTAIN_MESSAGE = (
@@ -49,6 +49,7 @@ class GuidanceResult:
     escalated: bool = False
     escalation_reason: str | None = None
     trace_id: str | None = None
+    pending_review: int = 0
     prompt_version: str = GUIDANCE_PROMPT_VERSION
     model_id: str = ""
     safety_rules_version: str = safety.SAFETY_RULES_VERSION
@@ -125,7 +126,70 @@ def _sibling_action_steps(db: Session, relevant: list) -> list:
     return out
 
 
-def ask(db: Session, *, recipient: Recipient, user_id: str, question: str) -> GuidanceResult:
+NO_RECORDS_MESSAGE = "I don't see any confirmed {plural} for {name} yet, so I can't list them."
+PENDING_MESSAGE = (
+    " {n} extracted {item} from uploaded documents {verb} waiting for your review. "
+    "Open **Review facts** to check and confirm {them}, and I'll be able to use {them} here."
+)
+NO_PENDING_MESSAGE = " Upload a document that lists them, such as a visit summary or medication list, and confirm the extracted facts."
+
+
+def _answer_from_records(db: Session, recipient: Recipient, intent: records.RecordIntent, *, question: str,
+                         can_review: bool, knowledge: dict[str, Evidence], llm) -> GuidanceResult:
+    rows = records.confirmed(db, recipient.id, intent.fact_type)
+    name = recipient.display_name
+    if not rows:
+        msg = NO_RECORDS_MESSAGE.format(plural=intent.plural, name=name)
+        n = records.pending_count(db, recipient.id, intent.fact_type) if can_review else 0
+        if n:
+            one = n == 1
+            msg += PENDING_MESSAGE.format(n=n, item="item" if one else "items", verb="is" if one else "are",
+                                          them="it" if one else "them")
+        elif can_review:
+            msg += NO_PENDING_MESSAGE
+        return GuidanceResult("no_confirmed_records", msg, confidence="high", model_id="records", pending_review=n)
+    lines = [f"Here are {name}'s confirmed {intent.plural}:", ""]
+    cites = []
+    for i, (f, ch) in enumerate(rows, start=1):
+        lb = f"S{i}"
+        lines.append(f"- {f.value} [{lb}]")
+        ev = Evidence(lb, ch.id, "fact", ch.title, ch.text, 1.0)
+        cites.append(_citation(ev, db, ch))
+    # Practical next steps come from approved knowledge, never from the record list itself.
+    steps: list[str] = []
+    if knowledge:
+        draft = llm.guidance(GuidanceRequest(question, name, recipient.state, list(knowledge.values())))
+        steps = draft.action_steps
+    return GuidanceResult("answered", "\n".join(lines), action_steps=steps, citations=cites, confidence="high",
+                          model_id="records")
+
+
+def _answer_from_retrieval(db: Session, recipient: Recipient, user_id: str, question: str, tri, evidence: dict,
+                           chunk_by_label: dict, llm) -> GuidanceResult:
+    name = recipient.display_name
+    draft = llm.guidance(GuidanceRequest(question, name, recipient.state, list(evidence.values()))) if evidence else None
+    answer, used = validate(draft.answer, evidence) if draft else ("", set())
+    if not used:
+        _escalate(db, recipient.id, user_id, "low_confidence", "insufficient approved evidence")
+        return GuidanceResult("abstained", ABSTAIN_MESSAGE.format(name=name), escalated=True,
+                              escalation_reason="insufficient approved evidence", model_id=llm.model_id)
+    cites = [_citation(evidence[lb], db, chunk_by_label[lb]) for lb in sorted(used, key=lambda x: int(x[1:]))]
+    res = GuidanceResult("answered", answer, action_steps=draft.action_steps, citations=cites,
+                         confidence=draft.confidence, model_id=llm.model_id)
+    if draft.confidence == "low":
+        res.answer += "\n\nI'm not fully certain about this. A Care Guide can help confirm."
+    if tri.kind == "out_of_scope":
+        res.outcome, res.escalated, res.escalation_reason = "escalated_scope", True, tri.reason
+        res.answer = (f"**Important:** {tri.reason[0].upper() + tri.reason[1:]}. I can't advise on that, "
+                      f"but here is related information from {name}'s confirmed records and approved guidance.\n\n"
+                      + res.answer)
+        res.action_steps = [a for a in res.action_steps if "prescriber" in a.lower() or "pharmacist" in a.lower()
+                            or "attorney" in a.lower()] or ["Call the prescriber or pharmacist before making any change"]
+        _escalate(db, recipient.id, user_id, "out_of_scope", tri.reason)
+    return res
+
+
+def ask(db: Session, *, recipient: Recipient, user_id: str, question: str, can_review: bool = False) -> GuidanceResult:
     """Caller MUST have passed authorize(..., 'guidance.ask'). Retrieval is additionally scoped
     to this single recipient inside the vector query."""
     t0 = time.time()
@@ -135,6 +199,7 @@ def ask(db: Session, *, recipient: Recipient, user_id: str, question: str) -> Gu
     name = recipient.display_name
     tri = safety.triage(question)
     hits_meta: list[dict] = []
+    intent = records.detect(question) if tri.kind == "none" else None
 
     if tri.kind == "crisis":
         res = GuidanceResult("escalated_crisis", safety.CRISIS_MESSAGE.format(name=name), escalated=True,
@@ -152,28 +217,12 @@ def ask(db: Session, *, recipient: Recipient, user_id: str, question: str) -> Gu
             lb = f"S{i}"
             evidence[lb] = Evidence(lb, h.chunk.id, h.chunk.source_type, h.chunk.title, h.chunk.text, h.score)
             chunk_by_label[lb] = h.chunk
-        draft = None
-        if evidence:
-            draft = llm.guidance(GuidanceRequest(question, name, recipient.state, list(evidence.values())))
-        answer, used = validate(draft.answer, evidence) if draft else ("", set())
-        if not used:
-            res = GuidanceResult("abstained", ABSTAIN_MESSAGE.format(name=name), escalated=True,
-                                 escalation_reason="insufficient approved evidence", model_id=llm.model_id)
-            _escalate(db, recipient.id, user_id, "low_confidence", "insufficient approved evidence")
+        if intent is not None:
+            kb = {lb: ev for lb, ev in evidence.items() if ev.source_type == "knowledge"}
+            res = _answer_from_records(db, recipient, intent, question=question, can_review=can_review,
+                                       knowledge=kb, llm=llm)
         else:
-            cites = [_citation(evidence[lb], db, chunk_by_label[lb]) for lb in sorted(used, key=lambda x: int(x[1:]))]
-            res = GuidanceResult("answered", answer, action_steps=draft.action_steps, citations=cites,
-                                 confidence=draft.confidence, model_id=llm.model_id)
-            if draft.confidence == "low":
-                res.answer += "\n\nI'm not fully certain about this. A Care Guide can help confirm."
-            if tri.kind == "out_of_scope":
-                res.outcome, res.escalated, res.escalation_reason = "escalated_scope", True, tri.reason
-                res.answer = (f"**Important:** {tri.reason[0].upper() + tri.reason[1:]}. I can't advise on that, "
-                              f"but here is related information from {name}'s confirmed records and approved guidance.\n\n"
-                              + res.answer)
-                res.action_steps = [a for a in res.action_steps if "prescriber" in a.lower() or "pharmacist" in a.lower()
-                                    or "attorney" in a.lower()] or ["Call the prescriber or pharmacist before making any change"]
-                _escalate(db, recipient.id, user_id, "out_of_scope", tri.reason)
+            res = _answer_from_retrieval(db, recipient, user_id, question, tri, evidence, chunk_by_label, llm)
 
     doc_ids = sorted({c.document_id for c in res.citations if c.document_id})
     trace = AITrace(

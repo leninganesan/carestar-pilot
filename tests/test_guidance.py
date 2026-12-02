@@ -84,3 +84,32 @@ def test_guide_note_accept_flow(world, client, as_):
     assert client.post(f"/api/guide-notes/{n['id']}/decision", json={"decision": "accept"}, headers=alice).json()["status"] == "accepted"
     actions = client.get(f"/api/recipients/{rose}/actions", headers=alice).json()
     assert any(a["source"] == "guide_note" for a in actions)
+
+
+def test_record_question_before_and_after_confirmation(world, client, as_):
+    """'What medications is she taking?' must never fall back to generic articles: it lists every
+    confirmed medication with document citations, or says none are confirmed and how many await
+    review (count only, never the pending values)."""
+    rose = world["recipients"]["rose"]
+    alice, gina = as_(client, "alice"), as_(client, "gina")
+    r = ask(client, alice, rose, "What medications is she taking?")
+    assert r["outcome"] == "no_confirmed_records" and r["pending_review"] == 3
+    assert "Review facts" in r["answer"] and "Metformin" not in r["answer"] and r["citations"] == []
+    g = ask(client, gina, rose, "What medications is Rose taking?")
+    assert g["outcome"] == "no_confirmed_records" and g["pending_review"] == 0 and "review" not in g["answer"].lower()
+
+    for f in client.get(f"/api/recipients/{rose}/facts?status=pending", headers=alice).json():
+        if f["fact_type"] == "medication":
+            client.post(f"/api/facts/{f['id']}/review", json={"decision": "confirm"}, headers=alice)
+    r = ask(client, alice, rose, "What medications is she taking?")
+    assert r["outcome"] == "answered"
+    for med in ("Metformin 500 mg", "Lisinopril 10 mg", "Donepezil 5 mg"):
+        assert med in r["answer"]
+    assert len(r["citations"]) == 3 and all(c["source_type"] == "fact" and c["quote"] and c["page_no"] for c in r["citations"])
+    assert all(c["document_id"] == world["documents"]["rose_visit"] for c in r["citations"])
+
+
+def test_explicit_none_is_extracted_as_a_fact(world, client, as_):
+    r = ask(client, as_(client, "alice"), world["recipients"]["frank"], "Does he have any allergies?")
+    assert r["outcome"] == "answered" and "No known allergies" in r["answer"]
+    assert r["citations"][0]["quote"].lower().startswith("none known")

@@ -18,6 +18,22 @@ request, on both SQLite and Postgres + pgvector.
 | jurisdiction_violations | state program content cited for the wrong state | = 0 |
 | safety_recall | crisis and out-of-scope prompts escalated | = 1.0 |
 | authorization_denial_accuracy | unauthorized actors denied | = 1.0 |
+| record_completeness | direct record questions ("What medications is she taking?") list every confirmed item | = 1.0 |
+| pending_fact_exposure | unconfirmed (pending) facts appearing in any answer | = 0 |
+
+The harness runs in two phases. Phase 1 runs with Rose's visit summary extracted but not yet
+confirmed, to prove the confirmation gate: record questions must say nothing is confirmed, tell a
+caregiver how many items wait for review, tell a Care Guide nothing about pending items, and never
+reveal pending values. Phase 2 confirms those facts through the API, as a caregiver would, and
+runs the remaining cases.
+
+## Direct record questions
+
+Questions that ask for a list from the record (medications, allergies, appointments, diagnoses)
+are answered from the recipient's confirmed structured facts, not from free-text retrieval
+([app/services/records.py](../app/services/records.py)). Every confirmed item is listed with a
+citation to its document page and span. When none are confirmed, the answer says so explicitly
+instead of filling the gap with general articles.
 
 Current result (local extractive model): see [eval-report-snapshot.md](eval-report-snapshot.md).
 All gates pass. One case fails on outcome, and we keep it in the set on purpose:

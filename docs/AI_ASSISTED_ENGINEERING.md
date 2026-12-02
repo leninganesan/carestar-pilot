@@ -13,6 +13,10 @@ proposed for the engagement, with humans accountable for every merge.
    cascade, grounding and safety were encoded as tests and eval gates. Two real defects were caught
    this way during the build: a validator that kept long uncited bullets, and sentence splitting
    that truncated "Dr." names in answers. Both were fixed and are now covered.
+   Pilot review then found a third: "What medications is she taking?" returned general medication
+   articles instead of saying that none of Rose's medications were confirmed yet. Record questions
+   now answer from confirmed structured facts, and two new eval gates (record completeness and
+   pending-fact exposure) keep it fixed.
 4. **Automated gates in CI.** ruff, bandit (SAST), pip-audit (dependencies), pytest, and AI eval
    gates on SQLite and on Postgres + pgvector.
 

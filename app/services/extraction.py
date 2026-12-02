@@ -99,9 +99,14 @@ def rule_extract(page_text: str, page_no: int) -> list[FactCandidate]:
                 if rest:  # inline list "Allergies: Penicillin (rash); Sulfa"
                     off = start + raw.index(rest)
                     for part in re.split(r";\s*", rest):
-                        if not part.strip() or part.lower().startswith("none"):
+                        if not part.strip():
                             continue
                         ps = off + rest.index(part)
+                        if part.lower().startswith(("none", "nkda", "no known")):
+                            # An explicit "none" is a consequential fact too (e.g. no known allergies).
+                            label = f"No known {section if section != 'allergy' else 'allergies'}"
+                            out.append(FactCandidate(section, label, label, page_no, ps, ps + len(part), part, "rules_v1", 0.85))
+                            continue
                         out.append(
                             FactCandidate(section, _label_for(section, part), part, page_no, ps, ps + len(part), part, "rules_v1", 0.85)
                         )

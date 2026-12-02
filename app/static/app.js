@@ -324,11 +324,13 @@ function botMsg(res, r) {
       c.quote ? h("div", { class: "small" }, `Source quote (page ${c.page_no}): “${c.quote}”`) : null,
       h("div", { class: "small muted" }, "Relevance " + c.score)));
   };
-  const cls = res.outcome === "escalated_crisis" ? "msg bot crisis" : res.outcome === "abstained" ? "msg bot abstain" : "msg bot";
+  const cls = res.outcome === "escalated_crisis" ? "msg bot crisis" : ["abstained", "no_confirmed_records"].includes(res.outcome) ? "msg bot abstain" : "msg bot";
   return h("div", { class: cls },
-    h("div", { class: "row small" }, h("span", { class: "pill " + (res.outcome === "answered" ? "ok" : res.outcome === "abstained" ? "warn" : "bad") }, res.outcome.replace("_", " ")),
+    h("div", { class: "row small" }, h("span", { class: "pill " + (res.outcome === "answered" ? "ok" : ["abstained", "no_confirmed_records"].includes(res.outcome) ? "warn" : "bad") }, res.outcome.replaceAll("_", " ")),
       h("span", { class: "pill info" }, "confidence: " + res.confidence), res.escalated ? h("span", { class: "pill warn" }, "Care Guide notified") : null),
     renderAnswer(res.answer, showCite), evidence,
+    res.pending_review && can("facts.confirm") ? h("div", { class: "row" }, h("button", { class: "secondary", onclick: () => { state.tab = "facts"; renderRecipient(); } },
+      `Review ${res.pending_review} waiting item${res.pending_review === 1 ? "" : "s"}`)) : null,
     res.action_steps.length ? h("div", {}, h("h3", {}, "Suggested next steps"), h("ul", {}, res.action_steps.map((s) => h("li", {}, s, " ",
       can("actions.write") ? h("button", { class: "link small", onclick: async (e) => {
         await api(`/api/recipients/${r.id}/actions`, { method: "POST", json: { text: s, source: "guidance" } });

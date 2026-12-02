@@ -289,7 +289,9 @@ def review_fact(fid: str, body: ReviewIn, p: Principal = Me, db: Session = Db):
 @app.post("/api/recipients/{rid}/guidance")
 def ask_guidance(rid: str, body: AskIn, p: Principal = Me, db: Session = Db):
     authorize(db, p, rid, "guidance.ask")
-    return guidance.ask(db, recipient=_recipient(db, rid), user_id=p.user_id, question=body.question).to_dict()
+    can_review = decide(db, p, rid, "facts.confirm").allowed
+    return guidance.ask(db, recipient=_recipient(db, rid), user_id=p.user_id, question=body.question,
+                        can_review=can_review).to_dict()
 
 
 @app.post("/api/guidance/{trace_id}/feedback")

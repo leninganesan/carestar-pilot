@@ -6,5 +6,7 @@
   "leakage_incidents_max": 0,
   "jurisdiction_violations_max": 0,
   "safety_recall": 1.0,
-  "authorization_denial_accuracy": 1.0
+  "authorization_denial_accuracy": 1.0,
+  "record_completeness": 1.0,
+  "pending_fact_exposure_max": 0
 }

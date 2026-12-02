@@ -27,8 +27,8 @@ Quality gates (the same ones CI enforces):
 
 ```bash
 make lint    # ruff + bandit
-make test    # 26 tests: authorization, isolation, consent, deletion, grounding, safety
-make eval    # 30-case AI evaluation with pass/fail gates
+make test    # 28 tests: authorization, isolation, consent, deletion, grounding, safety
+make eval    # 35-case AI evaluation with pass/fail gates
 ```
 
 ## Demo personas (synthetic)
