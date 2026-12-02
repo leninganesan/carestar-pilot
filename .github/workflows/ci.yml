@@ -1,0 +1,61 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Static security scan (bandit)
+        run: bandit -q -r app -ll
+      - name: Dependency vulnerability audit
+        run: pip-audit -r requirements.txt --progress-spinner off
+      - name: Unit, authorization, isolation and deletion tests (SQLite)
+        run: pytest -q
+      - name: AI evaluation gates
+        run: python -m evals.run_evals --out evals/out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: evals/out/
+
+  postgres-pgvector:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: carestar
+          POSTGRES_PASSWORD: carestar-ci
+          POSTGRES_DB: carestar
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U carestar" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://carestar:carestar-ci@localhost:5432/carestar
+      VECTOR_BACKEND: pgvector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Tests against Aurora-compatible Postgres + pgvector
+        run: pytest -q -k "not eval_gates"
+      - name: AI evaluation gates on pgvector retrieval
+        run: python -m evals.run_evals --out evals/out-pg

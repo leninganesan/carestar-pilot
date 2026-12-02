@@ -1,0 +1,28 @@
+Riverside Family Medicine - Visit Summary (SYNTHETIC DEMO DOCUMENT)
+Patient: Rose Alvarez
+Visit date: 2026-11-24
+Primary care physician: Dr. Samuel Ortiz
+
+Reason for visit: Routine follow-up for diabetes and blood pressure. Daughter reports more forgetfulness over the past three months.
+
+Current medications:
+- Metformin 500 mg twice daily with meals
+- Lisinopril 10 mg once daily in the morning
+- Donepezil 5 mg at bedtime
+
+Allergies: Penicillin (hives)
+
+Assessment:
+- Type 2 diabetes, A1c 7.4%
+- Hypertension, controlled
+- Mild cognitive impairment
+Plan and follow-up (page 2)
+
+Follow-up:
+- Endocrinology appointment on 2026-12-18 at 10:30 AM with Dr. Anika Rao
+- Primary care recheck in 3 months
+
+Care instructions:
+- Check blood glucose before breakfast and record the readings
+- Walk 15 minutes daily with supervision
+- Remove loose rugs in the hallway to lower fall risk
